@@ -25,7 +25,7 @@ GO_VERSION ?= 1.25
 # The fixers ship with the toolchain, so this version -- not GO_VERSION
 # -- decides which modernisers run; bump it deliberately.
 GOFIX_GO_VERSION ?= go1.26.4
-GOLANGCI_LINT_VERSION ?= v2.11.2
+GOLANGCI_LINT_VERSION ?= v2.15.0
 PROTOC_GEN_GO_VERSION ?= v1.36.11
 PROTOC_GEN_GO_GRPC_VERSION ?= v1.6.0
 # protoc (the compiler) is pinned and downloaded into $(BIN_DIR) rather
