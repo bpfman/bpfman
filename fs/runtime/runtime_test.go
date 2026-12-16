@@ -119,3 +119,23 @@ func TestNoOpMounter_Idempotent(t *testing.T) {
 	err = mounter.EnsureMounted(mountPoint)
 	require.NoError(t, err)
 }
+
+func TestEnsure_HostBPFFSIsNotMounted(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	layout, err := fs.NewWithBPFFS(filepath.Join(tmpDir, "bpfman"), filepath.Join(tmpDir, "host-bpf", "bpfman"))
+	require.NoError(t, err)
+
+	mounter := &mockMounter{}
+	_, err = runtime.New(layout, mounter, nil)
+	require.NoError(t, err)
+
+	// The host bpffs is mounted by the platform. A second mount here would
+	// hide the pins behind a mount that disappears with the container.
+	assert.Empty(t, mounter.calls, "host bpffs must not be mounted by bpfman")
+
+	info, err := os.Stat(layout.BPFFSMountPoint())
+	require.NoError(t, err)
+	assert.True(t, info.IsDir(), "pin directory should be created")
+}

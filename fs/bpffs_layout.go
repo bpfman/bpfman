@@ -33,33 +33,40 @@ func (b BPFFS) mustValid() {
 // Internal path accessors used by Scanner.
 
 func (b BPFFS) mountPoint() string {
-	return filepath.Join(b.layout.base, "fs")
+	return b.layout.bpffsRoot
 }
 
 func (b BPFFS) xdpDir() string {
-	return filepath.Join(b.layout.base, "fs", "xdp")
+	return filepath.Join(b.layout.bpffsRoot, "xdp")
 }
 
 func (b BPFFS) tcIngressDir() string {
-	return filepath.Join(b.layout.base, "fs", "tc-ingress")
+	return filepath.Join(b.layout.bpffsRoot, "tc-ingress")
 }
 
 func (b BPFFS) tcEgressDir() string {
-	return filepath.Join(b.layout.base, "fs", "tc-egress")
+	return filepath.Join(b.layout.bpffsRoot, "tc-egress")
 }
 
 func (b BPFFS) mapsDir() string {
-	return filepath.Join(b.layout.base, "fs", "maps")
+	return filepath.Join(b.layout.bpffsRoot, "maps")
 }
 
 func (b BPFFS) linksDir() string {
-	return filepath.Join(b.layout.base, "fs", "links")
+	return filepath.Join(b.layout.bpffsRoot, "links")
 }
 
 // MountPoint returns the bpffs mount point path.
 func (b BPFFS) MountPoint() string {
 	b.mustValid()
 	return b.mountPoint()
+}
+
+// HostProvided reports whether the bpffs was supplied by the host through
+// NewWithBPFFS, so bpfman must not mount it.
+func (b BPFFS) HostProvided() bool {
+	b.mustValid()
+	return b.layout.hostBPFFS
 }
 
 // XDP returns the XDP dispatcher pins directory.

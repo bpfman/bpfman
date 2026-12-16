@@ -29,7 +29,7 @@ type CLI struct {
 
 // Layout returns the filesystem layout for the configured runtime directory.
 func (c *CLI) Layout() (fs.Layout, error) {
-	return fs.New(c.RuntimeDir)
+	return fs.NewWithBPFFS(c.RuntimeDir, fs.DefaultBPFFSRoot)
 }
 
 // ImageCache returns the image cache for the configured cache directory.

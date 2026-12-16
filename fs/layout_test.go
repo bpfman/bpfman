@@ -147,3 +147,33 @@ func TestBPFFS_ZeroValue(t *testing.T) {
 	// Calling BPFFS() on zero Layout should panic
 	assert.Panics(t, func() { layout.BPFFS() }, "BPFFS() on zero Layout should panic")
 }
+
+func TestNewWithBPFFS_PinsOnHostBPFFS(t *testing.T) {
+	t.Parallel()
+
+	layout, err := fs.NewWithBPFFS(fs.DefaultRoot, fs.DefaultBPFFSRoot)
+	require.NoError(t, err)
+
+	// Pins must live on a bpffs that outlives the daemon container, while
+	// the database stays under the runtime root.
+	assert.Equal(t, "/sys/fs/bpf/bpfman", layout.BPFFSMountPoint())
+	assert.Equal(t, "/run/bpfman/db/store.db", layout.DBPath())
+	assert.True(t, layout.BPFFS().HostProvided())
+}
+
+func TestNew_BPFFSUnderBaseIsNotHostProvided(t *testing.T) {
+	t.Parallel()
+
+	layout, err := fs.New(fs.DefaultRoot)
+	require.NoError(t, err)
+
+	assert.Equal(t, "/run/bpfman/fs", layout.BPFFSMountPoint())
+	assert.False(t, layout.BPFFS().HostProvided())
+}
+
+func TestNewWithBPFFS_RejectsRelativeBPFFSRoot(t *testing.T) {
+	t.Parallel()
+
+	_, err := fs.NewWithBPFFS(fs.DefaultRoot, "sys/fs/bpf/bpfman")
+	require.Error(t, err)
+}

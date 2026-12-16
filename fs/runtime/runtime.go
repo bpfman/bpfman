@@ -28,7 +28,12 @@ func New(layout fs.Layout, mounter Mounter, logger *slog.Logger) (fs.Runtime, er
 		}
 	}
 
-	if err := mounter.EnsureMounted(layout.BPFFSMountPoint()); err != nil {
+	if layout.BPFFS().HostProvided() {
+		if err := os.MkdirAll(layout.BPFFSMountPoint(), 0o755); err != nil {
+			setupLogger.Error("failed to create pin directory", "dir", layout.BPFFSMountPoint(), "error", err)
+			return fs.Runtime{}, fmt.Errorf("create directory %s: %w", layout.BPFFSMountPoint(), err)
+		}
+	} else if err := mounter.EnsureMounted(layout.BPFFSMountPoint()); err != nil {
 		setupLogger.Error("failed to mount bpffs", "error", err)
 		return fs.Runtime{}, err
 	}

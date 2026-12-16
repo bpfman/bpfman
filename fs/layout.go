@@ -11,6 +11,12 @@ import (
 // callers and production-shaped tests share one source of truth.
 const DefaultRoot = "/run/bpfman"
 
+// DefaultBPFFSRoot is the host bpffs directory that holds bpfman's program
+// pins. The platform mounts bpffs at /sys/fs/bpf. bpfman does not mount its
+// own bpffs here: a mount made inside the daemon container is lost when the
+// container is replaced, and the programs pinned under it go with it.
+const DefaultBPFFSRoot = "/sys/fs/bpf/bpfman"
+
 // Layout is an immutable, validated filesystem layout. Fields are
 // unexported; external packages cannot construct a non-zero Layout
 // without calling New.
@@ -24,7 +30,9 @@ const DefaultRoot = "/run/bpfman"
 // bpffs before constructing a manager. This separation enables testing
 // without root privileges or real filesystems.
 type Layout struct {
-	base string
+	base      string
+	bpffsRoot string
+	hostBPFFS bool
 }
 
 // New creates a Layout for bpfman's runtime directory.
@@ -44,7 +52,24 @@ func New(root string) (Layout, error) {
 	if !filepath.IsAbs(root) {
 		return Layout{}, fmt.Errorf("fs: root path must be absolute, got %q", root)
 	}
-	return Layout{base: filepath.Clean(root)}, nil
+	base := filepath.Clean(root)
+	return Layout{base: base, bpffsRoot: filepath.Join(base, "fs")}, nil
+}
+
+// NewWithBPFFS creates a Layout whose program pins live under bpffsRoot,
+// a bpffs the host has already mounted. bpfman does not mount it; see
+// DefaultBPFFSRoot. The database and sockets stay under root.
+func NewWithBPFFS(root, bpffsRoot string) (Layout, error) {
+	l, err := New(root)
+	if err != nil {
+		return Layout{}, err
+	}
+	if bpffsRoot == "" || !filepath.IsAbs(bpffsRoot) {
+		return Layout{}, fmt.Errorf("fs: bpffs root must be absolute, got %q", bpffsRoot)
+	}
+	l.bpffsRoot = filepath.Clean(bpffsRoot)
+	l.hostBPFFS = true
+	return l, nil
 }
 
 // Valid reports whether l was constructed via New.
