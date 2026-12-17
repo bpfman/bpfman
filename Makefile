@@ -1005,9 +1005,15 @@ build-e2e-scripts: bpfman-compile bpfman-shell-compile $(E2E_SCRIPTS_TEST_BIN)
 # time setting rather than a sudo env passthrough, so it works
 # under any sudoers configuration. The test process trusts
 # whatever PATH it inherits; no in-code path manipulation.
+# DOCKER_CONFIG points at an empty directory because sudo can keep
+# the invoking HOME, and a credsStore in ~/.docker/config.json whose
+# helper is missing fails the signature lookup against the anonymous
+# throwaway registry.
 .PHONY: run-e2e-scripts
 run-e2e-scripts:
+	docker_config=$$(mktemp -d) && trap 'rmdir "$$docker_config"' EXIT && \
 	sudo env PATH=$(abspath $(BIN_DIR)):$$PATH \
+	    DOCKER_CONFIG="$$docker_config" \
 	    BPFMAN_E2E_DIR=$(abspath e2e) \
 	    BPFMAN_LOCK_TIMEOUT=$(if $(BPFMAN_LOCK_TIMEOUT),$(BPFMAN_LOCK_TIMEOUT),5m) \
 	    $(call forward-env,$(E2E_SCRIPTS_FORWARD_VARS)) \
