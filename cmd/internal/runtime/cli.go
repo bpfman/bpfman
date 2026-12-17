@@ -20,6 +20,9 @@ type CLI struct {
 	// RuntimeDir is the root directory for bpfman runtime files (--runtime-dir or BPFMAN_RUNTIME_DIR), used to derive the filesystem layout and the writer-lock path. It defaults to the standard runtime root (/run/bpfman).
 	RuntimeDir string `name:"runtime-dir" placeholder:"DIR" group:"global" help:"Root directory for runtime files." default:"${default_runtime_dir}" env:"BPFMAN_RUNTIME_DIR"`
 
+	// BPFFSRoot is the directory, on a bpffs the host has already mounted, that holds program, map and link pins (--bpffs-root or BPFMAN_BPFFS_ROOT). bpfman does not mount it. It defaults to /sys/fs/bpf/bpfman.
+	BPFFSRoot string `name:"bpffs-root" placeholder:"DIR" group:"global" help:"Directory on a mounted bpffs for program, map and link pins." default:"${default_bpffs_root}" env:"BPFMAN_BPFFS_ROOT"`
+
 	// ImageCacheDir is the root directory for the OCI image cache (--image-cache-dir). It defaults to /var/cache/bpfman.
 	ImageCacheDir string `name:"image-cache-dir" placeholder:"DIR" group:"global" help:"Root directory for OCI image cache." default:"${default_image_cache_dir}"`
 
@@ -27,9 +30,10 @@ type CLI struct {
 	LockTimeout time.Duration `name:"lock-timeout" placeholder:"DURATION" group:"global" help:"Timeout for acquiring the global writer lock (0 for indefinite)." default:"30s" env:"BPFMAN_LOCK_TIMEOUT"`
 }
 
-// Layout returns the filesystem layout for the configured runtime directory.
+// Layout returns the filesystem layout for the configured runtime
+// directory and bpffs root.
 func (c *CLI) Layout() (fs.Layout, error) {
-	return fs.NewWithBPFFS(c.RuntimeDir, fs.DefaultBPFFSRoot)
+	return fs.NewWithBPFFS(c.RuntimeDir, c.BPFFSRoot)
 }
 
 // ImageCache returns the image cache for the configured cache directory.

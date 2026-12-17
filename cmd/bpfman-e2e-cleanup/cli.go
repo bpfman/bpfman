@@ -178,6 +178,7 @@ func KongOptions() []kong.Option {
 		kong.Vars{
 			"default_runtime_dir":     fs.DefaultRoot,
 			"default_image_cache_dir": "/var/cache/bpfman",
+			"default_bpffs_root":      fs.DefaultBPFFSRoot,
 		},
 	}
 }
