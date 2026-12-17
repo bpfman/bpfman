@@ -120,21 +120,36 @@ func TestNoOpMounter_Idempotent(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestHostMounter_RejectsDirectoryNotOnBPFFS(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join(t.TempDir(), "host-bpf", "bpfman")
+	err := runtime.HostMounter{}.EnsureMounted(dir)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), dir)
+	assert.Contains(t, err.Error(), "not on a bpffs")
+}
+
 func TestHostMounter_CreatesPinDirectoryWithoutMounting(t *testing.T) {
 	t.Parallel()
 
-	tmpDir := t.TempDir()
-	layout, err := fs.New(filepath.Join(tmpDir, "bpfman"), filepath.Join(tmpDir, "host-bpf", "bpfman"))
+	const hostBPFFS = "/sys/fs/bpf"
+	dir, err := os.MkdirTemp(hostBPFFS, "bpfman-test-")
+	if err != nil {
+		t.Skipf("needs a writable bpffs at %s: %v", hostBPFFS, err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	pinDir := filepath.Join(dir, "bpfman")
+	require.NoError(t, runtime.HostMounter{}.EnsureMounted(pinDir))
+
+	info, err := os.Stat(pinDir)
 	require.NoError(t, err)
+	assert.True(t, info.IsDir(), "pin directory should be created")
 
 	// The host bpffs is mounted by the platform. A second mount here would
 	// hide the pins behind a mount that disappears with the container.
-	// Mounting needs privilege, so an unprivileged success shows none was
-	// attempted.
-	_, err = runtime.New(layout, runtime.HostMounter{}, nil)
+	mounted, err := runtime.IsBpffsMounted(runtime.DefaultMountInfoPath, pinDir)
 	require.NoError(t, err)
-
-	info, err := os.Stat(layout.BPFFSMountPoint())
-	require.NoError(t, err)
-	assert.True(t, info.IsDir(), "pin directory should be created")
+	assert.False(t, mounted, "host bpffs must not be mounted by bpfman")
 }
