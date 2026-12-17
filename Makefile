@@ -491,6 +491,10 @@ KERNEL_RELEASE        ?= $(shell uname -r)
 KERNEL_MOD_DIR_VERSION ?= $(KERNEL_RELEASE)
 KDIR                  ?= /lib/modules/$(KERNEL_RELEASE)/build
 KERNEL_DEV            ?=
+# Compiler for the e2e kmod. Empty leaves the choice to the kernel
+# build system. Set it when the compiler kbuild would pick cannot build
+# against the running kernel's headers, e.g. KMOD_CC=/usr/bin/gcc.
+KMOD_CC               ?=
 E2E_KMOD_KBUILD       ?= $(E2E_KMOD_DIR)/.kbuild
 E2E_KMOD_PREPARE_KDIR := $(E2E_KMOD_DIR)/prepare-kdir.sh
 # Records the kernel release the current .ko was built against. A
@@ -1084,9 +1088,9 @@ e2e-kmod-build:
 	    bash $(E2E_KMOD_PREPARE_KDIR)); \
 	    if [ -f "$$kdir/.kernel-source" ]; then \
 	        ksrc=$$(cat "$$kdir/.kernel-source"); \
-	        MAKEFLAGS= $(MAKE) -C $(E2E_KMOD_DIR) KDIR="$$ksrc" KBUILD_OUTPUT="$$kdir"; \
+	        MAKEFLAGS= $(MAKE) -C $(E2E_KMOD_DIR) $(if $(KMOD_CC),CC="$(KMOD_CC)") KDIR="$$ksrc" KBUILD_OUTPUT="$$kdir"; \
 	    else \
-	        MAKEFLAGS= $(MAKE) -C $(E2E_KMOD_DIR) KDIR="$$kdir"; \
+	        MAKEFLAGS= $(MAKE) -C $(E2E_KMOD_DIR) $(if $(KMOD_CC),CC="$(KMOD_CC)") KDIR="$$kdir"; \
 	    fi
 	$(Q)test -f $(E2E_KMOD)
 	$(Q)if ! readelf -S $(E2E_KMOD) 2>/dev/null | grep -q '\.BTF'; then \
