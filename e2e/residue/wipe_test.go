@@ -54,3 +54,30 @@ func TestScanWipe_AbsentRuntimeRoot(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, plan.Empty(), "no actions expected when base is absent")
 }
+
+// TestScanWipe_BPFFSRootOutsideRuntimeRoot covers a layout whose pins
+// sit in a directory on a bpffs the host mounted. The wipe removes
+// that directory and the runtime root, and unmounts nothing.
+func TestScanWipe_BPFFSRootOutsideRuntimeRoot(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	base := filepath.Join(tmp, "bpfman")
+	bpffsRoot := filepath.Join(tmp, "host-bpf", "bpfman")
+	require.NoError(t, os.MkdirAll(filepath.Join(base, "db"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(bpffsRoot, "links"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(bpffsRoot, "links", "1"), nil, 0o600))
+
+	layout, err := fs.New(base, bpffsRoot)
+	require.NoError(t, err)
+
+	plan, err := residue.ScanWipe(layout)
+	require.NoError(t, err)
+	assert.Equal(t, residue.Plan{residue.RemoveTree{Path: bpffsRoot}, residue.RemoveTree{Path: base}}, plan)
+
+	require.Empty(t, plan.Apply())
+	_, err = os.Stat(bpffsRoot)
+	assert.True(t, os.IsNotExist(err), "pin directory should be gone after wipe")
+	_, err = os.Stat(filepath.Dir(bpffsRoot))
+	assert.NoError(t, err, "the host bpffs itself must be left in place")
+}
