@@ -67,7 +67,7 @@ assert $prog matches exhaustive {
     status: matches exhaustive {
         kernel: matches exhaustive {
             id:             $pid
-            name:           tracepoint_kill
+            name:           not-empty
             program_type:   tracepoint
             tag:            not-empty
             loaded_at:      not-empty
@@ -92,6 +92,10 @@ assert $prog matches exhaustive {
         map_used_by: [$pid]
     }
 }
+# Some kernels report the program name in full and others truncate it
+# to 15 characters.
+assert ($prog.status.kernel.name == "tracepoint_kill_recorder") or ($prog.status.kernel.name == "tracepoint_kill")
+
 assert $pid > 0
 assert $prog.status.kernel.jited_size > 0
 assert $prog.status.kernel.xlated_size > 0
