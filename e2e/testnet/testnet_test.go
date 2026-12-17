@@ -3,10 +3,15 @@
 package testnet
 
 import (
+	"net"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/vishvananda/netlink"
 )
 
 func TestUniqueTestName(t *testing.T) {
@@ -93,4 +98,52 @@ func TestVethAddrsForIndex(t *testing.T) {
 	t.Run("panics beyond 127", func(t *testing.T) {
 		assert.Panics(t, func() { vethAddrsForIndex(128) })
 	})
+}
+
+// Both ends of a fresh pair must hold a permanent neighbour entry for
+// the other end, so connectivity does not depend on ARP resolving or on
+// entry expiry.
+func TestNewTestVethPair_NeighboursArePermanent(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() != 0 {
+		t.Skip("creating veth pairs needs root")
+	}
+
+	v := NewTestVethPair(t)
+
+	hostNeigh, err := exec.Command("ip", "-o", "neigh", "show", "dev", v.A.Name).CombinedOutput()
+	require.NoError(t, err, string(hostNeigh))
+	assert.Contains(t, string(hostNeigh), "PERMANENT", "host-side entry for B")
+
+	nsNeigh, err := exec.Command("ip", "netns", "exec", v.Netns, "ip", "-o", "neigh", "show", "dev", v.B.Name).CombinedOutput()
+	require.NoError(t, err, string(nsNeigh))
+	assert.Contains(t, strings.TrimSpace(string(nsNeigh)), "PERMANENT", "namespace-side entry for A")
+}
+
+// A route to the same destination on another device makes the kernel
+// refuse the add with EEXIST. The error must name that device, so a
+// veth left behind by an interrupted run can be found and removed.
+func TestAddLinkRoute_NamesDeviceHoldingRoute(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() != 0 {
+		t.Skip("adding routes needs root")
+	}
+
+	holder := NewTestInterface(t)
+	other := NewTestInterface(t)
+	holderLink, err := netlink.LinkByName(holder.Name)
+	require.NoError(t, err)
+	otherLink, err := netlink.LinkByName(other.Name)
+	require.NoError(t, err)
+	require.NoError(t, netlink.LinkSetUp(holderLink))
+	require.NoError(t, netlink.LinkSetUp(otherLink))
+
+	// RFC 5737 TEST-NET-1, outside the range the veth pool hands out.
+	_, dst, err := net.ParseCIDR("192.0.2.77/32")
+	require.NoError(t, err)
+	require.NoError(t, addLinkRoute(holderLink, dst))
+
+	err = addLinkRoute(otherLink, dst)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), holder.Name)
 }
