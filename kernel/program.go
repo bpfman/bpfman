@@ -65,7 +65,7 @@ type Program struct {
 
 	// XlatedSize is the size, in bytes, of the program's translated
 	// instructions after the verifier has rewritten them. Zero when
-	// unsupported or when access is restricted (see Restricted).
+	// unsupported.
 	XlatedSize uint32 `json:"xlated_size"`
 
 	// VerifiedInstructions is the number of instructions the verifier
@@ -79,11 +79,6 @@ type Program struct {
 	// HasMemlock reports whether Memlock was reported by the kernel
 	// (available from kernel 4.10). When false, Memlock is meaningless.
 	HasMemlock bool `json:"has_memlock"`
-
-	// Restricted reports that the kernel withheld address-bearing
-	// information (such as the translated instructions, hence XlatedSize)
-	// because kernel.kptr_restrict and/or net.core.bpf_jit_harden are set.
-	Restricted bool `json:"restricted"`
 }
 
 // PinnedProgram represents a BPF program discovered by scanning a bpffs
