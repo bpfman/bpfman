@@ -62,13 +62,6 @@ func (b BPFFS) MountPoint() string {
 	return b.mountPoint()
 }
 
-// HostProvided reports whether the bpffs was supplied by the host through
-// NewWithBPFFS, so bpfman must not mount it.
-func (b BPFFS) HostProvided() bool {
-	b.mustValid()
-	return b.layout.hostBPFFS
-}
-
 // XDP returns the XDP dispatcher pins directory.
 func (b BPFFS) XDP() string {
 	b.mustValid()

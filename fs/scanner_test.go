@@ -15,7 +15,7 @@ import (
 func TestScanner_DispatcherParsing_Strict(t *testing.T) {
 	t.Parallel()
 
-	layout, err := fs.New(t.TempDir())
+	layout, err := fs.New(t.TempDir(), t.TempDir())
 	require.NoError(t, err)
 
 	b := layout.BPFFS()

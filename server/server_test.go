@@ -27,7 +27,7 @@ func TestWithWriterLockPreservesParentDeadline(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()
-		layout, err := fs.New(dir)
+		layout, err := fs.New(dir, filepath.Join(dir, "fs"))
 		require.NoError(t, err)
 
 		held := make(chan struct{})

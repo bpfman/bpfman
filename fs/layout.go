@@ -12,9 +12,10 @@ import (
 const DefaultRoot = "/run/bpfman"
 
 // DefaultBPFFSRoot is the host bpffs directory that holds bpfman's program
-// pins. The platform mounts bpffs at /sys/fs/bpf. bpfman does not mount its
-// own bpffs here: a mount made inside the daemon container is lost when the
-// container is replaced, and the programs pinned under it go with it.
+// pins. The platform mounts bpffs at /sys/fs/bpf. The bpfman binaries do
+// not mount a bpffs of their own: a mount made inside the daemon container
+// is lost when the container is replaced, and the programs pinned under it
+// go with it.
 const DefaultBPFFSRoot = "/sys/fs/bpf/bpfman"
 
 // Layout is an immutable, validated filesystem layout. Fields are
@@ -32,44 +33,32 @@ const DefaultBPFFSRoot = "/sys/fs/bpf/bpfman"
 type Layout struct {
 	base      string
 	bpffsRoot string
-	hostBPFFS bool
 }
 
-// New creates a Layout for bpfman's runtime directory.
+// New creates a Layout from bpfman's runtime root and its bpffs root.
 //
-// The root path is used directly - callers must provide the full path
-// including any "bpfman" suffix if desired.
+// root holds the database, sockets and bytecode. bpffsRoot holds the
+// program, map and link pins and must be, or become, a directory on a
+// bpffs; fs/runtime.New's Mounter decides whether bpfman mounts one
+// there. Both paths are used as given: callers include any "bpfman"
+// suffix they want.
 //
 // Examples:
-//   - New("/run/bpfman") -> /run/bpfman
-//   - New("/tmp/test/bpfman") -> /tmp/test/bpfman
+//   - New("/run/bpfman", "/sys/fs/bpf/bpfman")
+//   - New("/tmp/test/bpfman", "/tmp/test/bpfman/fs")
 //
 // New rejects empty paths and relative paths.
-func New(root string) (Layout, error) {
+func New(root, bpffsRoot string) (Layout, error) {
 	if root == "" {
 		return Layout{}, fmt.Errorf("fs: root path cannot be empty")
 	}
 	if !filepath.IsAbs(root) {
 		return Layout{}, fmt.Errorf("fs: root path must be absolute, got %q", root)
 	}
-	base := filepath.Clean(root)
-	return Layout{base: base, bpffsRoot: filepath.Join(base, "fs")}, nil
-}
-
-// NewWithBPFFS creates a Layout whose program pins live under bpffsRoot,
-// a bpffs the host has already mounted. bpfman does not mount it; see
-// DefaultBPFFSRoot. The database and sockets stay under root.
-func NewWithBPFFS(root, bpffsRoot string) (Layout, error) {
-	l, err := New(root)
-	if err != nil {
-		return Layout{}, err
-	}
 	if bpffsRoot == "" || !filepath.IsAbs(bpffsRoot) {
 		return Layout{}, fmt.Errorf("fs: bpffs root must be absolute, got %q", bpffsRoot)
 	}
-	l.bpffsRoot = filepath.Clean(bpffsRoot)
-	l.hostBPFFS = true
-	return l, nil
+	return Layout{base: filepath.Clean(root), bpffsRoot: filepath.Clean(bpffsRoot)}, nil
 }
 
 // Valid reports whether l was constructed via New.

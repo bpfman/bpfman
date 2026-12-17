@@ -28,7 +28,7 @@ func TestScanWipe_RemovesRuntimeRoot(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(base, "db", "store.db"), []byte("x"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(base, "programs", "X", "obj.o"), []byte("x"), 0o600))
 
-	layout, err := fs.New(base)
+	layout, err := fs.New(base, filepath.Join(base, "fs"))
 	require.NoError(t, err)
 
 	plan, err := residue.ScanWipe(layout)
@@ -47,7 +47,7 @@ func TestScanWipe_AbsentRuntimeRoot(t *testing.T) {
 	t.Parallel()
 
 	base := filepath.Join(t.TempDir(), "bpfman")
-	layout, err := fs.New(base)
+	layout, err := fs.New(base, filepath.Join(base, "fs"))
 	require.NoError(t, err)
 
 	plan, err := residue.ScanWipe(layout)

@@ -33,7 +33,7 @@ type CLI struct {
 // Layout returns the filesystem layout for the configured runtime
 // directory and bpffs root.
 func (c *CLI) Layout() (fs.Layout, error) {
-	return fs.NewWithBPFFS(c.RuntimeDir, c.BPFFSRoot)
+	return fs.New(c.RuntimeDir, c.BPFFSRoot)
 }
 
 // ImageCache returns the image cache for the configured cache directory.

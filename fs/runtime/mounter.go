@@ -1,17 +1,30 @@
 package runtime
 
 import (
+	"fmt"
 	"os"
 )
 
-// Mounter handles bpffs mounting during initialisation.
+// Mounter prepares the bpffs root during initialisation. The
+// implementation decides whether bpfman mounts a bpffs there.
 type Mounter interface {
-	// EnsureMounted ensures a bpffs is mounted at mountPoint,
-	// mounting one if none is present.
+	// EnsureMounted makes mountPoint ready to hold pins.
 	EnsureMounted(mountPoint string) error
 }
 
-// RealMounter performs actual bpffs mounting using syscalls.
+// HostMounter is for a bpffs root on a bpffs the host has already
+// mounted. It never mounts.
+type HostMounter struct{}
+
+// EnsureMounted creates mountPoint as a directory.
+func (HostMounter) EnsureMounted(mountPoint string) error {
+	if err := os.MkdirAll(mountPoint, 0o755); err != nil {
+		return fmt.Errorf("create pin directory %s: %w", mountPoint, err)
+	}
+	return nil
+}
+
+// RealMounter mounts a bpffs of bpfman's own at the bpffs root.
 type RealMounter struct{}
 
 // EnsureMounted mounts a bpffs at mountPoint unless one is already

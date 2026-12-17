@@ -23,7 +23,7 @@ func TestNew_ValidAbsolutePaths(t *testing.T) {
 		{"/bpfman", "/bpfman"},
 	}
 	for _, tt := range tests {
-		layout, err := fs.New(tt.input)
+		layout, err := fs.New(tt.input, fs.DefaultBPFFSRoot)
 		require.NoError(t, err, "New(%q)", tt.input)
 		assert.Equal(t, tt.expected, layout.Base(), "New(%q)", tt.input)
 	}
@@ -32,7 +32,7 @@ func TestNew_ValidAbsolutePaths(t *testing.T) {
 func TestNew_RejectsEmpty(t *testing.T) {
 	t.Parallel()
 
-	_, err := fs.New("")
+	_, err := fs.New("", fs.DefaultBPFFSRoot)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "empty")
 }
@@ -51,7 +51,7 @@ func TestNew_RejectsRelative(t *testing.T) {
 		"foo/bar",
 	}
 	for _, path := range relativePaths {
-		_, err := fs.New(path)
+		_, err := fs.New(path, fs.DefaultBPFFSRoot)
 		require.Error(t, err, "New(%q) should fail", path)
 		assert.Contains(t, err.Error(), "absolute", "New(%q)", path)
 	}
@@ -73,7 +73,7 @@ func TestNew_CleansPath(t *testing.T) {
 		{"/run/bpfman/", "/run/bpfman"},
 	}
 	for _, tt := range tests {
-		layout, err := fs.New(tt.input)
+		layout, err := fs.New(tt.input, fs.DefaultBPFFSRoot)
 		require.NoError(t, err, "New(%q)", tt.input)
 		assert.Equal(t, tt.expected, layout.Base(), "New(%q)", tt.input)
 	}
@@ -100,7 +100,7 @@ func TestLayoutString(t *testing.T) {
 	assert.Equal(t, "fs.Layout(<invalid>)", zero.String())
 
 	// String() on valid Layout should include the path
-	layout, err := fs.New("/run/bpfman")
+	layout, err := fs.New("/run/bpfman", fs.DefaultBPFFSRoot)
 	require.NoError(t, err)
 	assert.Equal(t, "fs.Layout(/run/bpfman)", layout.String())
 }
@@ -109,7 +109,7 @@ func TestRuntimeDirs(t *testing.T) {
 	t.Parallel()
 
 	parent := t.TempDir()
-	layout, err := fs.New(filepath.Join(parent, "bpfman"))
+	layout, err := fs.New(filepath.Join(parent, "bpfman"), filepath.Join(parent, "bpffs"))
 	require.NoError(t, err)
 
 	dirs := layout.RuntimeDirs()
@@ -123,7 +123,7 @@ func TestCSIDirs(t *testing.T) {
 	t.Parallel()
 
 	parent := t.TempDir()
-	layout, err := fs.New(filepath.Join(parent, "bpfman"))
+	layout, err := fs.New(filepath.Join(parent, "bpfman"), filepath.Join(parent, "bpffs"))
 	require.NoError(t, err)
 
 	dirs := layout.CSIDirs()
@@ -148,32 +148,23 @@ func TestBPFFS_ZeroValue(t *testing.T) {
 	assert.Panics(t, func() { layout.BPFFS() }, "BPFFS() on zero Layout should panic")
 }
 
-func TestNewWithBPFFS_PinsOnHostBPFFS(t *testing.T) {
+func TestNew_BPFFSRootIsSeparateFromRoot(t *testing.T) {
 	t.Parallel()
 
-	layout, err := fs.NewWithBPFFS(fs.DefaultRoot, fs.DefaultBPFFSRoot)
+	layout, err := fs.New(fs.DefaultRoot, fs.DefaultBPFFSRoot)
 	require.NoError(t, err)
 
 	// Pins must live on a bpffs that outlives the daemon container, while
 	// the database stays under the runtime root.
 	assert.Equal(t, "/sys/fs/bpf/bpfman", layout.BPFFSMountPoint())
 	assert.Equal(t, "/run/bpfman/db/store.db", layout.DBPath())
-	assert.True(t, layout.BPFFS().HostProvided())
 }
 
-func TestNew_BPFFSUnderBaseIsNotHostProvided(t *testing.T) {
+func TestNew_RejectsRelativeOrEmptyBPFFSRoot(t *testing.T) {
 	t.Parallel()
 
-	layout, err := fs.New(fs.DefaultRoot)
-	require.NoError(t, err)
-
-	assert.Equal(t, "/run/bpfman/fs", layout.BPFFSMountPoint())
-	assert.False(t, layout.BPFFS().HostProvided())
-}
-
-func TestNewWithBPFFS_RejectsRelativeBPFFSRoot(t *testing.T) {
-	t.Parallel()
-
-	_, err := fs.NewWithBPFFS(fs.DefaultRoot, "sys/fs/bpf/bpfman")
-	require.Error(t, err)
+	for _, bpffsRoot := range []string{"", "sys/fs/bpf/bpfman"} {
+		_, err := fs.New(fs.DefaultRoot, bpffsRoot)
+		require.Error(t, err, "New(_, %q) should fail", bpffsRoot)
+	}
 }
