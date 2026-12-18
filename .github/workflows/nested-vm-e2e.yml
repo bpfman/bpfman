@@ -4,8 +4,9 @@ name: e2e (nested Fedora VM, LSM)
 # whole .bpfman script corpus -- under a kernel with bpf in the
 # active LSM list.
 #
-# Hosted runners boot without bpf-LSM (/sys/kernel/security/lsm lacks
-# bpf) and cannot be rebooted mid-job, so the lsm tests otherwise
+# A hosted runner's active LSM list is not under this workflow's
+# control and the runner cannot be rebooted mid-job, so on a runner
+# without bpf in /sys/kernel/security/lsm the lsm tests would
 # skip. hack/fedora-vm.sh boots a Fedora cloud VM (stock Fedora
 # kernels ship bpf-LSM active), shares the checkout into the guest
 # over virtiofs, and runs hack/nested-vm-e2e.sh inside. The guest builds
@@ -77,10 +78,9 @@ jobs:
           sudo sysctl -w fs.file-max=4194304
           ulimit -Hn
 
-      - name: Sanity -- the bare runner has no bpf-LSM (that is what the VM fixes)
+      - name: Show the runner's active LSMs
         run: |
           echo -n "host lsm: "; cat /sys/kernel/security/lsm; echo
-          ! grep -qw bpf /sys/kernel/security/lsm
 
       - name: Cache base image and provisioned disk
         uses: actions/cache@v6
