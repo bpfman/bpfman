@@ -84,7 +84,7 @@ func newTestFixtureWithOptionsAndStore(
 	if wrap != nil {
 		managerStore = wrap(store)
 	}
-	layout, err := fs.New(filepath.Join(t.TempDir(), "bpfman"))
+	layout, err := fs.New(filepath.Join(t.TempDir(), "bpfman"), filepath.Join(t.TempDir(), "bpffs"))
 	require.NoError(t, err, "failed to create fs layout")
 	kernel := newFakeKernel()
 	if validator == nil {

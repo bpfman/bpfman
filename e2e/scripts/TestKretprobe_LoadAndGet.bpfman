@@ -19,9 +19,10 @@ guard loaded <- bpfman program load file testdata/bpf/kprobe_counter.bpf.o --pro
 let prog = $loaded.programs[0]
 let pid = $prog.record.program_id
 
-let runtime_base = $prog.record.handles.pin_path |> jq 'split("/fs/")[0]'
-let expect_prog_pin = "${runtime_base}/fs/prog_${pid}"
-let expect_map_dir = "${runtime_base}/fs/maps/${pid}"
+let bpffs_root = $prog.record.handles.pin_path |> jq 'sub("/prog_[0-9]+$"; "")'
+let runtime_base = $prog.record.load.object_path |> jq 'split("/programs/")[0]'
+let expect_prog_pin = "${bpffs_root}/prog_${pid}"
+let expect_map_dir = "${bpffs_root}/maps/${pid}"
 let expect_bytecode = "${runtime_base}/programs/${pid}/bytecode.o"
 # source_path echoes the file argument for a bare file load, but is null
 # when that load is brokered to an image under
@@ -192,7 +193,7 @@ assert $got matches exhaustive {
 }
 
 let gm = $got.status.maps[0]
-let expect_map_pin = "${runtime_base}/fs/maps/${pid}/kprobe_stats_map"
+let expect_map_pin = "${bpffs_root}/maps/${pid}/kprobe_stats_map"
 assert $gm matches exhaustive {
     id:            $m.id
     name:          $m.name

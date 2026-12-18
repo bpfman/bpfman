@@ -147,7 +147,7 @@ func finishSnapshotReaderOpen(layout fs.Layout, logger *slog.Logger, store platf
 }
 
 func ensureFS(layout fs.Layout, logger *slog.Logger) (fs.Runtime, error) {
-	ensuredFS, err := fsruntime.New(layout, fsruntime.RealMounter{}, logger)
+	ensuredFS, err := fsruntime.New(layout, fsruntime.HostMounter{}, logger)
 	if err != nil {
 		return fs.Runtime{}, fmt.Errorf("ensure runtime: %w", err)
 	}

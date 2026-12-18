@@ -11,6 +11,13 @@ import (
 // callers and production-shaped tests share one source of truth.
 const DefaultRoot = "/run/bpfman"
 
+// DefaultBPFFSRoot is the host bpffs directory that holds bpfman's program
+// pins. The platform mounts bpffs at /sys/fs/bpf. The bpfman binaries do
+// not mount a bpffs of their own: a mount made inside the daemon container
+// is lost when the container is replaced, and the programs pinned under it
+// go with it.
+const DefaultBPFFSRoot = "/sys/fs/bpf/bpfman"
+
 // Layout is an immutable, validated filesystem layout. Fields are
 // unexported; external packages cannot construct a non-zero Layout
 // without calling New.
@@ -24,27 +31,34 @@ const DefaultRoot = "/run/bpfman"
 // bpffs before constructing a manager. This separation enables testing
 // without root privileges or real filesystems.
 type Layout struct {
-	base string
+	base      string
+	bpffsRoot string
 }
 
-// New creates a Layout for bpfman's runtime directory.
+// New creates a Layout from bpfman's runtime root and its bpffs root.
 //
-// The root path is used directly - callers must provide the full path
-// including any "bpfman" suffix if desired.
+// root holds the database, sockets and bytecode. bpffsRoot holds the
+// program, map and link pins and must be, or become, a directory on a
+// bpffs; fs/runtime.New's Mounter decides whether bpfman mounts one
+// there. Both paths are used as given: callers include any "bpfman"
+// suffix they want.
 //
 // Examples:
-//   - New("/run/bpfman") -> /run/bpfman
-//   - New("/tmp/test/bpfman") -> /tmp/test/bpfman
+//   - New("/run/bpfman", "/sys/fs/bpf/bpfman")
+//   - New("/tmp/test/bpfman", "/tmp/test/bpfman/fs")
 //
 // New rejects empty paths and relative paths.
-func New(root string) (Layout, error) {
+func New(root, bpffsRoot string) (Layout, error) {
 	if root == "" {
 		return Layout{}, fmt.Errorf("fs: root path cannot be empty")
 	}
 	if !filepath.IsAbs(root) {
 		return Layout{}, fmt.Errorf("fs: root path must be absolute, got %q", root)
 	}
-	return Layout{base: filepath.Clean(root)}, nil
+	if bpffsRoot == "" || !filepath.IsAbs(bpffsRoot) {
+		return Layout{}, fmt.Errorf("fs: bpffs root must be absolute, got %q", bpffsRoot)
+	}
+	return Layout{base: filepath.Clean(root), bpffsRoot: filepath.Clean(bpffsRoot)}, nil
 }
 
 // Valid reports whether l was constructed via New.

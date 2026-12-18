@@ -16,7 +16,7 @@ import (
 
 func mustNew(t *testing.T) fs.Layout {
 	t.Helper()
-	layout, err := fs.New(filepath.Join(t.TempDir(), "bpfman"))
+	layout, err := fs.New(filepath.Join(t.TempDir(), "bpfman"), filepath.Join(t.TempDir(), "bpffs"))
 	require.NoError(t, err)
 	return layout
 }
