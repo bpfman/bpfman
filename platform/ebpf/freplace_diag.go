@@ -32,7 +32,7 @@ func (k *kernelAdapter) ExtensionLinkInfo(ctx context.Context, linkPinPath bpfma
 		KernelLinkID: kernel.LinkID(info.ID),
 	}
 	if t := info.Tracing(); t != nil {
-		out.TargetProgID = kernel.ProgramID(t.TargetObjId)
+		out.TargetProgID = kernel.ProgramID(t.TargetObjectId)
 		out.TargetBtfID = uint32(t.TargetBtfId)
 		out.AttachType = uint32(t.AttachType)
 	}

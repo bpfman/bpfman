@@ -23,7 +23,7 @@ func ToKernelLink(info *link.Info) *kernel.Link {
 	// Extract type-specific fields
 	if tracing := info.Tracing(); tracing != nil {
 		kl.AttachType = fmt.Sprintf("%d", tracing.AttachType)
-		kl.TargetObjID = tracing.TargetObjId
+		kl.TargetObjID = tracing.TargetObjectId
 		kl.TargetBTFId = uint32(tracing.TargetBtfId)
 	}
 	if xdp := info.XDP(); xdp != nil {
@@ -39,38 +39,26 @@ func ToKernelLink(info *link.Info) *kernel.Link {
 	}
 	if netns := info.NetNs(); netns != nil {
 		kl.AttachType = fmt.Sprintf("%d", netns.AttachType)
-		kl.NetnsIno = netns.NetnsIno
+		kl.NetnsIno = netns.NetnsInode
 	}
 	if netkit := info.Netkit(); netkit != nil {
 		kl.AttachType = fmt.Sprintf("%d", netkit.AttachType)
 		kl.Ifindex = netkit.Ifindex
 	}
 	if kprobeMulti := info.KprobeMulti(); kprobeMulti != nil {
-		// KprobeMulti fields are accessed via methods
-		if count, ok := kprobeMulti.AddressCount(); ok {
-			kl.KprobeMultiCount = count
-		}
-		if flags, ok := kprobeMulti.Flags(); ok {
-			kl.KprobeMultiFlags = flags
-		}
-		if missed, ok := kprobeMulti.Missed(); ok {
-			kl.KprobeMultiMissed = missed
-		}
+		kl.KprobeMultiCount = kprobeMulti.Count
+		kl.KprobeMultiFlags = kprobeMulti.Flags
+		kl.KprobeMultiMissed = kprobeMulti.Missed
 	}
 	if perf := info.PerfEvent(); perf != nil {
-		// PerfEvent fields are accessed via methods
 		if kprobe := perf.Kprobe(); kprobe != nil {
-			if addr, ok := kprobe.Address(); ok {
-				kl.KprobeAddress = addr
-			}
-			if missed, ok := kprobe.Missed(); ok {
-				kl.KprobeMissed = missed
-			}
+			kl.KprobeAddress = kprobe.Address
+			kl.KprobeMissed = kprobe.Missed
 		}
 	}
 	if netfilter := info.Netfilter(); netfilter != nil {
-		kl.NetfilterPf = netfilter.Pf
-		kl.NetfilterHooknum = netfilter.Hooknum
+		kl.NetfilterPf = uint32(netfilter.ProtocolFamily)
+		kl.NetfilterHooknum = uint32(netfilter.Hook)
 		kl.NetfilterPriority = netfilter.Priority
 		kl.NetfilterFlags = netfilter.Flags
 	}

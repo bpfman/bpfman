@@ -1,7 +1,6 @@
 package ebpf
 
 import (
-	"errors"
 	"time"
 
 	"github.com/cilium/ebpf"
@@ -24,15 +23,7 @@ func ToKernelProgram(info *ebpf.ProgramInfo) *kernel.Program {
 	loadTime, hasLoadTime := info.LoadTime()
 	verifiedInsns, _ := info.VerifiedInstructions()
 	jitedSize, _ := info.JitedSize()
-
-	// xlated size reads as ErrRestrictedKernel when kptr_restrict and
-	// bpf_jit_harden hide kernel-address information; surface that as
-	// Restricted=true rather than swallowing it like the other reads.
-	var restricted bool
-	xlatedSize, err := info.TranslatedSize()
-	if errors.Is(err, ebpf.ErrRestrictedKernel) {
-		restricted = true
-	}
+	xlatedSize, _ := info.TranslatedSize()
 
 	// LoadedAt is normalised to UTC second precision so it stays
 	// comparable with record.created_at (same shape) and so the
@@ -69,6 +60,5 @@ func ToKernelProgram(info *ebpf.ProgramInfo) *kernel.Program {
 		VerifiedInstructions: verifiedInsns,
 		Memlock:              memlock,
 		HasMemlock:           hasMemlock,
-		Restricted:           restricted,
 	}
 }
