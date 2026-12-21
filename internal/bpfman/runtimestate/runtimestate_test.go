@@ -21,7 +21,7 @@ func TestOpenMutableWaitsForRuntimeWriterLock(t *testing.T) {
 
 	dir := t.TempDir()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	layout, err := fs.New(dir)
+	layout, err := fs.New(dir, filepath.Join(dir, "fs"))
 	require.NoError(t, err)
 
 	lockPath := filepath.Join(dir, ".lock")

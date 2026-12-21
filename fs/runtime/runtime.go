@@ -8,7 +8,8 @@ import (
 	"github.com/bpfman/bpfman/fs"
 )
 
-// New creates runtime directories and ensures bpffs is mounted.
+// New creates runtime directories and has mounter prepare the
+// layout's bpffs root.
 // Returns a Runtime capability token that proves the filesystem
 // is ready. Call once at startup before constructing a manager.
 //
@@ -29,7 +30,7 @@ func New(layout fs.Layout, mounter Mounter, logger *slog.Logger) (fs.Runtime, er
 	}
 
 	if err := mounter.EnsureMounted(layout.BPFFSMountPoint()); err != nil {
-		setupLogger.Error("failed to mount bpffs", "error", err)
+		setupLogger.Error("failed to prepare bpffs", "dir", layout.BPFFSMountPoint(), "error", err)
 		return fs.Runtime{}, err
 	}
 

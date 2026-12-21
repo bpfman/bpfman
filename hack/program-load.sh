@@ -14,14 +14,16 @@
 #   sudo hack/program-load.sh
 #
 # The fixture runs against its own runtime root (/run/go-bpfman via
-# BPFMAN_RUNTIME_DIR) so it never shares /run/bpfman with a daemon, the
-# e2e suite, or the Rust implementation (whose CLI mounts a fresh bpffs
-# over a runtime root it does not recognise, shadowing existing pins).
+# BPFMAN_RUNTIME_DIR) and its own pin directory (/sys/fs/bpf/go-bpfman
+# via BPFMAN_BPFFS_ROOT) so it never shares /run/bpfman or
+# /sys/fs/bpf/bpfman with a daemon, the e2e suite, or the Rust
+# implementation (whose CLI mounts a fresh bpffs over a runtime root it
+# does not recognise, shadowing existing pins).
 #
 # This intentionally does not detach links or unload programs. Clean up
 # after inspection with:
 #
-#   sudo bin/bpfman-e2e-cleanup --runtime-dir /run/go-bpfman
+#   sudo bin/bpfman-e2e-cleanup --runtime-dir /run/go-bpfman --bpffs-root /sys/fs/bpf/go-bpfman
 #   sudo ip link del bpfmanfmt0
 #
 # Note: the kprobe/kretprobe/fentry/fexit cases target do_unlinkat, which
@@ -31,6 +33,7 @@
 set -euo pipefail
 
 export BPFMAN_RUNTIME_DIR=${BPFMAN_RUNTIME_DIR:-/run/go-bpfman}
+export BPFMAN_BPFFS_ROOT=${BPFMAN_BPFFS_ROOT:-/sys/fs/bpf/go-bpfman}
 
 BPFMAN=./bin/bpfman
 HOST_LINK=bpfmanfmt0

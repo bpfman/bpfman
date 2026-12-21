@@ -116,7 +116,7 @@ func NewTestEnv(t *testing.T) *TestEnv {
 		t.Fatalf("failed to create temp directory: %v", err)
 	}
 
-	layout, err := fs.New(baseDir)
+	layout, err := fs.New(baseDir, filepath.Join(baseDir, "fs"))
 	if err != nil {
 		t.Fatalf("invalid runtime directory: %v", err)
 	}
@@ -731,7 +731,7 @@ func cleanupStaleTestDirs() error {
 
 		// Attempt to unmount bpffs; ignore errors as it may already
 		// be unmounted or never mounted.
-		layout, err := fs.New(path)
+		layout, err := fs.New(path, filepath.Join(path, "fs"))
 		if err == nil {
 			unmount(layout.BPFFSMountPoint())
 		}

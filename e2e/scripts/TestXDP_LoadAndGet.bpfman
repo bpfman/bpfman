@@ -20,16 +20,17 @@ let pid = $prog.record.program_id
 
 # Computed expectations.
 #
-# The runtime base is whatever the daemon was configured with
-# (--runtime-dir; default /run/bpfman, but configurable and not
-# guaranteed). Derive it from the response itself by stripping a
-# known suffix from one of the paths bpfman reports: all bpfman
-# paths share the same base, so the derived value is the
-# self-reported root. Every expected path below is built
-# relative to it.
-let runtime_base = $prog.record.handles.pin_path |> jq 'split("/fs/")[0]'
-let expect_prog_pin = "${runtime_base}/fs/prog_${pid}"
-let expect_map_dir = "${runtime_base}/fs/maps/${pid}"
+# The bpffs root and the runtime base are whatever the daemon was
+# configured with (--bpffs-root, default /sys/fs/bpf/bpfman;
+# --runtime-dir, default /run/bpfman). Derive each from the
+# response itself by stripping a known suffix from a path bpfman
+# reports: pins share the bpffs root and the bytecode sits under
+# the runtime base. Every expected path below is built relative
+# to one of them.
+let bpffs_root = $prog.record.handles.pin_path |> jq 'sub("/prog_[0-9]+$"; "")'
+let runtime_base = $prog.record.load.object_path |> jq 'split("/programs/")[0]'
+let expect_prog_pin = "${bpffs_root}/prog_${pid}"
+let expect_map_dir = "${bpffs_root}/maps/${pid}"
 let expect_bytecode = "${runtime_base}/programs/${pid}/bytecode.o"
 # source_path echoes the file argument for a bare file load, but is null
 # when that load is brokered to an image under
@@ -215,7 +216,7 @@ assert $got matches exhaustive {
 
 # ---- Per-element map shape (Get).
 let gm = $got.status.maps[0]
-let expect_map_pin = "${runtime_base}/fs/maps/${pid}/xdp_pass_stats_map"
+let expect_map_pin = "${bpffs_root}/maps/${pid}/xdp_pass_stats_map"
 assert $gm matches exhaustive {
     id:            $m.id
     name:          $m.name
