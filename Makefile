@@ -25,7 +25,7 @@ GO_VERSION ?= 1.25
 # The fixers ship with the toolchain, so this version -- not GO_VERSION
 # -- decides which modernisers run; bump it deliberately.
 GOFIX_GO_VERSION ?= go1.26.4
-GOLANGCI_LINT_VERSION ?= v2.11.2
+GOLANGCI_LINT_VERSION ?= v2.15.0
 PROTOC_GEN_GO_VERSION ?= v1.36.11
 PROTOC_GEN_GO_GRPC_VERSION ?= v1.6.0
 # protoc (the compiler) is pinned and downloaded into $(BIN_DIR) rather
@@ -491,6 +491,10 @@ KERNEL_RELEASE        ?= $(shell uname -r)
 KERNEL_MOD_DIR_VERSION ?= $(KERNEL_RELEASE)
 KDIR                  ?= /lib/modules/$(KERNEL_RELEASE)/build
 KERNEL_DEV            ?=
+# Compiler for the e2e kmod. Empty leaves the choice to the kernel
+# build system. Set it when the compiler kbuild would pick cannot build
+# against the running kernel's headers, e.g. KMOD_CC=/usr/bin/gcc.
+KMOD_CC               ?=
 E2E_KMOD_KBUILD       ?= $(E2E_KMOD_DIR)/.kbuild
 E2E_KMOD_PREPARE_KDIR := $(E2E_KMOD_DIR)/prepare-kdir.sh
 # Records the kernel release the current .ko was built against. A
@@ -1001,9 +1005,15 @@ build-e2e-scripts: bpfman-compile bpfman-shell-compile $(E2E_SCRIPTS_TEST_BIN)
 # time setting rather than a sudo env passthrough, so it works
 # under any sudoers configuration. The test process trusts
 # whatever PATH it inherits; no in-code path manipulation.
+# DOCKER_CONFIG points at an empty directory because sudo can keep
+# the invoking HOME, and a credsStore in ~/.docker/config.json whose
+# helper is missing fails the signature lookup against the anonymous
+# throwaway registry.
 .PHONY: run-e2e-scripts
 run-e2e-scripts:
+	docker_config=$$(mktemp -d) && trap 'rmdir "$$docker_config"' EXIT && \
 	sudo env PATH=$(abspath $(BIN_DIR)):$$PATH \
+	    DOCKER_CONFIG="$$docker_config" \
 	    BPFMAN_E2E_DIR=$(abspath e2e) \
 	    BPFMAN_LOCK_TIMEOUT=$(if $(BPFMAN_LOCK_TIMEOUT),$(BPFMAN_LOCK_TIMEOUT),5m) \
 	    $(call forward-env,$(E2E_SCRIPTS_FORWARD_VARS)) \
@@ -1084,9 +1094,9 @@ e2e-kmod-build:
 	    bash $(E2E_KMOD_PREPARE_KDIR)); \
 	    if [ -f "$$kdir/.kernel-source" ]; then \
 	        ksrc=$$(cat "$$kdir/.kernel-source"); \
-	        MAKEFLAGS= $(MAKE) -C $(E2E_KMOD_DIR) KDIR="$$ksrc" KBUILD_OUTPUT="$$kdir"; \
+	        MAKEFLAGS= $(MAKE) -C $(E2E_KMOD_DIR) $(if $(KMOD_CC),CC="$(KMOD_CC)") KDIR="$$ksrc" KBUILD_OUTPUT="$$kdir"; \
 	    else \
-	        MAKEFLAGS= $(MAKE) -C $(E2E_KMOD_DIR) KDIR="$$kdir"; \
+	        MAKEFLAGS= $(MAKE) -C $(E2E_KMOD_DIR) $(if $(KMOD_CC),CC="$(KMOD_CC)") KDIR="$$kdir"; \
 	    fi
 	$(Q)test -f $(E2E_KMOD)
 	$(Q)if ! readelf -S $(E2E_KMOD) 2>/dev/null | grep -q '\.BTF'; then \

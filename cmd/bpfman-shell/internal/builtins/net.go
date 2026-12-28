@@ -407,7 +407,8 @@ func handleNetVethPair(ctx context.Context, origin string, args []runtime.Arg) (
 	}
 	nsCreated = true
 
-	if err := runIP(ctx, "link", "add", f.HostLink, "type", "veth", "peer", "name", f.PeerLink); err != nil {
+	hostMAC, peerMAC := vethMAC(hostAddr), vethMAC(peerAddr)
+	if err := runIP(ctx, "link", "add", f.HostLink, "address", hostMAC, "type", "veth", "peer", "name", f.PeerLink, "address", peerMAC); err != nil {
 		rollback()
 		return runtime.Value{}, fmt.Errorf("net veth-pair: %w", err)
 	}
@@ -419,6 +420,8 @@ func handleNetVethPair(ctx context.Context, origin string, args []runtime.Arg) (
 		{"addr", "add", hostCIDR, "dev", f.HostLink},
 		{"-n", f.Ns, "link", "set", f.PeerLink, "up"},
 		{"-n", f.Ns, "addr", "add", peerCIDR, "dev", f.PeerLink},
+		{"neigh", "replace", peerAddr, "lladdr", peerMAC, "nud", "permanent", "dev", f.HostLink},
+		{"-n", f.Ns, "neigh", "replace", hostAddr, "lladdr", hostMAC, "nud", "permanent", "dev", f.PeerLink},
 	}
 	for _, step := range steps {
 		if err := runIP(ctx, step...); err != nil {
@@ -528,7 +531,10 @@ func handleNetNetnsVethPair(ctx context.Context, origin string, args []runtime.A
 	}
 	nsBCreated = true
 
-	if err := runIP(ctx, "link", "add", linkA, "type", "veth", "peer", "name", linkB); err != nil {
+	addrA, _, _ := strings.Cut(lease.hostCIDR, "/")
+	addrB, _, _ := strings.Cut(lease.peerCIDR, "/")
+	macA, macB := vethMAC(addrA), vethMAC(addrB)
+	if err := runIP(ctx, "link", "add", linkA, "address", macA, "type", "veth", "peer", "name", linkB, "address", macB); err != nil {
 		rollback()
 		return runtime.Value{}, fmt.Errorf("net netns-veth-pair: %w", err)
 	}
@@ -541,6 +547,8 @@ func handleNetNetnsVethPair(ctx context.Context, origin string, args []runtime.A
 		{"-n", nsA, "addr", "add", lease.hostCIDR, "dev", linkA},
 		{"-n", nsB, "link", "set", linkB, "up"},
 		{"-n", nsB, "addr", "add", lease.peerCIDR, "dev", linkB},
+		{"-n", nsA, "neigh", "replace", addrB, "lladdr", macB, "nud", "permanent", "dev", linkA},
+		{"-n", nsB, "neigh", "replace", addrA, "lladdr", macA, "nud", "permanent", "dev", linkB},
 	}
 	for _, step := range steps {
 		if err := runIP(ctx, step...); err != nil {
@@ -770,6 +778,15 @@ func handleNetStart(ctx context.Context, env *runtime.Env, origin string, args [
 // failure as a Go error whose message includes the argv and the
 // captured stderr. Used by the net veth-pair setup steps where
 // any individual failure aborts the sequence and rolls back.
+// vethMAC returns the MAC for the veth end holding addr. Deriving it
+// from the IPv4 address fixes both MACs at creation, so the permanent
+// neighbour entries that name them stay valid for the life of the pair.
+// addr must be a validated IPv4 address.
+func vethMAC(addr string) string {
+	ip := net.ParseIP(addr).To4()
+	return fmt.Sprintf("02:00:%02x:%02x:%02x:%02x", ip[0], ip[1], ip[2], ip[3])
+}
+
 func runIP(ctx context.Context, args ...string) error {
 	cmd := exec.CommandContext(ctx, "ip", args...)
 	var stderr bytes.Buffer

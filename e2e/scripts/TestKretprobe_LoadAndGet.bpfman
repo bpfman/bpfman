@@ -83,7 +83,6 @@ assert $prog matches exhaustive {
             verified_insns: not-empty
             memlock:        not-empty
             has_memlock:    true
-            restricted:     false
         }
         stats:       null
         prog_pin:    $expect_prog_pin
@@ -175,7 +174,6 @@ assert $got matches exhaustive {
             verified_insns: $prog.status.kernel.verified_insns
             memlock:        $prog.status.kernel.memlock
             has_memlock:    true
-            restricted:     false
         }
         stats: matches exhaustive {
             runtime:          0

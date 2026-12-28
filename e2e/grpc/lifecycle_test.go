@@ -622,10 +622,10 @@ func uprobeSpec() typeSpec {
 // (MaxPrograms = 10) when many goroutines attach concurrently
 // to the same interface. TCX doesn't have a dispatcher slot
 // limit, but reuses the same shape for consistency.
-// WithoutConnectivityWarmup is required at every callsite: the
-// gRPC lifecycle test never puts a packet on the wire, and the
-// default warmup ping does not scale to the goroutine counts
-// the test targets.
+// WithoutIPMonitor is required at every callsite: the gRPC
+// lifecycle test never puts a packet on the wire, and the
+// ip-monitor stream per veth does not scale to the goroutine
+// counts the test targets.
 
 func xdpSpec() typeSpec {
 	return typeSpec{
@@ -634,7 +634,7 @@ func xdpSpec() typeSpec {
 		progName: "pass",
 		enumType: pb.BpfmanProgramType_XDP,
 		attachBuilder: func(t *testing.T, _ int) func() *pb.AttachInfo {
-			iface := testnet.NewTestVethPair(t, testnet.WithoutConnectivityWarmup()).A.Name
+			iface := testnet.NewTestVethPair(t, testnet.WithoutIPMonitor()).A.Name
 			return func() *pb.AttachInfo {
 				return &pb.AttachInfo{Info: &pb.AttachInfo_XdpAttachInfo{
 					XdpAttachInfo: &pb.XDPAttachInfo{
@@ -654,7 +654,7 @@ func tcSpec() typeSpec {
 		progName: "stats",
 		enumType: pb.BpfmanProgramType_TC,
 		attachBuilder: func(t *testing.T, _ int) func() *pb.AttachInfo {
-			iface := testnet.NewTestVethPair(t, testnet.WithoutConnectivityWarmup()).A.Name
+			iface := testnet.NewTestVethPair(t, testnet.WithoutIPMonitor()).A.Name
 			return func() *pb.AttachInfo {
 				return &pb.AttachInfo{Info: &pb.AttachInfo_TcAttachInfo{
 					TcAttachInfo: &pb.TCAttachInfo{
@@ -675,7 +675,7 @@ func tcxSpec() typeSpec {
 		progName: "tcx_stats",
 		enumType: pb.BpfmanProgramType_TCX,
 		attachBuilder: func(t *testing.T, _ int) func() *pb.AttachInfo {
-			iface := testnet.NewTestVethPair(t, testnet.WithoutConnectivityWarmup()).A.Name
+			iface := testnet.NewTestVethPair(t, testnet.WithoutIPMonitor()).A.Name
 			return func() *pb.AttachInfo {
 				return &pb.AttachInfo{Info: &pb.AttachInfo_TcxAttachInfo{
 					TcxAttachInfo: &pb.TCXAttachInfo{

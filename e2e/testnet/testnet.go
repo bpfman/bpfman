@@ -19,6 +19,7 @@ package testnet
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"net"
@@ -28,6 +29,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -240,8 +242,9 @@ func releaseVethAddrs(pairIndex uint32) {
 	vethAddrPool.free = append(vethAddrPool.free, pairIndex)
 }
 
-// vethAddrsForIndex returns unique /32 addresses for the given
-// pair index. The index must be in [1, 127].
+// vethAddrsForIndex returns unique /32 addresses from RFC 5737
+// TEST-NET-2 (198.51.100.0/24) for the given pair index. The index
+// must be in [1, 127].
 func vethAddrsForIndex(n uint32) (addrA, addrB, pingTarget string) {
 	if n < 1 || n > 127 {
 		panic(fmt.Sprintf("veth pair index %d out of range [1, 127]", n))
@@ -325,43 +328,20 @@ type TestVethPair struct {
 }
 
 // vethConfig captures NewTestVethPair's tunable behaviour.
-// Fields default to the values most callers want (warmup on,
-// ip monitor on).
+// Fields default to the values most callers want (ip monitor on).
 type vethConfig struct {
-	waitForConnectivity bool
-	startIPMonitor      bool
+	startIPMonitor bool
 }
 
 // VethOption tunes NewTestVethPair. Pass zero or more of these
 // to opt out of work the caller does not need.
 type VethOption func(*vethConfig)
 
-// WithoutConnectivityWarmup skips the ARP warmup ping (and the
-// associated ip-monitor diagnostic stream, since it exists to
-// debug traffic-flow failures the caller is no longer asking
-// about). Use when the caller only needs a netif handle to
-// attach a BPF program to and does not generate traffic through
-// the veth path -- e.g. an XDP/TC/TCX program-attach
-// correctness test whose subsequent assertions never put a
-// packet on the wire.
-//
-// The warmup is what makes Ping / PingExact / PingExpectDrop
-// deterministic: it proves end-to-end ARP has resolved before
-// the test's real packet burst starts, so a single lost packet
-// from an unresolved-ARP race never fails an exact-count
-// assertion. Callers that DO ping (the in-process e2e suite's
-// dispatcher / multi-prog / chain-stops tests) must leave the
-// warmup on. The default is on; this option is the explicit
-// opt-out.
-//
-// Skipping the warmup is also the only way to push concurrent
-// veth setup past N ~= 40 on a busy machine: the warmup ping's
-// 30-second budget is the dominant per-veth setup cost and is
-// the first thing that fails when the kernel cannot service
-// concurrent namespace creation + ping warmup fast enough.
-func WithoutConnectivityWarmup() VethOption {
+// WithoutIPMonitor skips the ip-monitor diagnostic stream for the
+// pair. The stream exists to debug traffic-flow failures, so a
+// caller that only needs a netif handle does not need it.
+func WithoutIPMonitor() VethOption {
 	return func(c *vethConfig) {
-		c.waitForConnectivity = false
 		c.startIPMonitor = false
 	}
 }
@@ -372,21 +352,18 @@ func WithoutConnectivityWarmup() VethOption {
 // A unique name and unique /32 addresses from RFC 5737 TEST-NET-2
 // (198.51.100.0/24) are generated automatically. Interface A
 // stays in the root namespace; interface B is moved to a new
-// network namespace. Peer routes ensure each pair has its own
-// distinct routing entry, avoiding conflicts when multiple pairs
-// coexist.
+// network namespace. Each side has a route to the other's /32 on
+// its own interface, so pairs do not share a routing entry.
 //
 // Both interfaces and the namespace are cleaned up via
 // t.Cleanup().
 //
-// By default the helper warms ARP with a ping and starts an
-// ip-monitor for diagnostic logging. Callers that do not generate
-// traffic through the pair can opt out with
-// WithoutConnectivityWarmup.
+// By default the helper starts an ip-monitor for diagnostic
+// logging. Callers can opt out with WithoutIPMonitor.
 func NewTestVethPair(t *testing.T, opts ...VethOption) TestVethPair {
 	t.Helper()
 
-	cfg := vethConfig{waitForConnectivity: true, startIPMonitor: true}
+	cfg := vethConfig{startIPMonitor: true}
 	for _, opt := range opts {
 		opt(&cfg)
 	}
@@ -493,7 +470,7 @@ func NewTestVethPair(t *testing.T, opts ...VethOption) TestVethPair {
 
 	nsHandleForMove.Close()
 
-	// Configure A in root namespace with a peer route to B.
+	// Configure A in root namespace.
 	linkA, err := netlink.LinkByName(nameA)
 	if err != nil {
 		t.Fatalf("failed to find interface %s: %v", nameA, err)
@@ -587,15 +564,32 @@ func NewTestVethPair(t *testing.T, opts ...VethOption) TestVethPair {
 	// addresses on veth interfaces under concurrent load.
 	disableIPv6(t, nameA)
 
+	// A plain /32 with an explicit route to B. A peer address here
+	// makes the kernel refuse ARP replies for this address under
+	// arp_ignore=1, so pings from B stall once ARP entries expire.
 	addrA, _ := netlink.ParseAddr(ipA)
-	peerOfA, _ := netlink.ParseAddr(ipB)
-	addrA.Peer = peerOfA.IPNet
 	if err := netlink.AddrAdd(linkA, addrA); err != nil {
 		t.Fatalf("failed to add address to %s: %v", nameA, err)
 	}
 
 	if err := netlink.LinkSetUp(linkA); err != nil {
 		t.Fatalf("failed to bring up %s: %v", nameA, err)
+	}
+
+	addrBOnA, _ := netlink.ParseAddr(ipB)
+	if err := addLinkRoute(linkA, addrBOnA.IPNet); err != nil {
+		t.Fatalf("failed to add route to %s via %s: %v", ipB, nameA, err)
+	}
+
+	// Pin B's MAC in A's neighbour table so A never ARPs for it.
+	if err := netlink.NeighSet(&netlink.Neigh{
+		LinkIndex:    linkA.Attrs().Index,
+		Family:       netlink.FAMILY_V4,
+		State:        netlink.NUD_PERMANENT,
+		IP:           addrBOnA.IP,
+		HardwareAddr: macB,
+	}); err != nil {
+		t.Fatalf("failed to pin neighbour %s on %s: %v", ipB, nameA, err)
 	}
 
 	// Configure B inside the namespace via a netlink handle.
@@ -621,14 +615,32 @@ func NewTestVethPair(t *testing.T, opts ...VethOption) TestVethPair {
 	disableIPv6InNs(t, nsName, nameB)
 
 	addrB, _ := netlink.ParseAddr(ipB)
-	peerOfB, _ := netlink.ParseAddr(ipA)
-	addrB.Peer = peerOfB.IPNet
 	if err := nlh.AddrAdd(nsLinkB, addrB); err != nil {
 		t.Fatalf("failed to add address to %s: %v", nameB, err)
 	}
 
 	if err := nlh.LinkSetUp(nsLinkB); err != nil {
 		t.Fatalf("failed to bring up %s: %v", nameB, err)
+	}
+
+	addrAOnB, _ := netlink.ParseAddr(ipA)
+	if err := nlh.RouteAdd(&netlink.Route{
+		LinkIndex: nsLinkB.Attrs().Index,
+		Dst:       addrAOnB.IPNet,
+		Scope:     netlink.SCOPE_LINK,
+	}); err != nil {
+		t.Fatalf("failed to add route to %s via %s: %v", ipA, nameB, err)
+	}
+
+	// Pin A's MAC in B's neighbour table so B never ARPs for it.
+	if err := nlh.NeighSet(&netlink.Neigh{
+		LinkIndex:    nsLinkB.Attrs().Index,
+		Family:       netlink.FAMILY_V4,
+		State:        netlink.NUD_PERMANENT,
+		IP:           addrAOnB.IP,
+		HardwareAddr: macA,
+	}); err != nil {
+		t.Fatalf("failed to pin neighbour %s on %s: %v", ipA, nameB, err)
 	}
 
 	// Bring up loopback in the namespace.
@@ -646,22 +658,6 @@ func NewTestVethPair(t *testing.T, opts ...VethOption) TestVethPair {
 	// can be a brief kernel event propagation delay under load.
 	waitLinkOperUp(t, nil, nameA, 5*time.Second)
 	waitLinkOperUp(t, nlh, nameB, 5*time.Second)
-
-	if cfg.waitForConnectivity {
-		// Verify end-to-end connectivity with a warmup ping.
-		// Under heavy parallel load ARP resolution can lag
-		// behind link-up.
-		waitConnectivity(t, nsName, pingTarget, 30*time.Second)
-
-		// Verify ARP consistency: B's cached MAC for A must
-		// match A's actual MAC. Log both for debugging
-		// intermittent failures.
-		linkARefresh, _ := netlink.LinkByName(nameA)
-		aMac := linkARefresh.Attrs().HardwareAddr.String()
-		aIdx := linkARefresh.Attrs().Index
-		arpOut, _ := exec.Command("ip", "netns", "exec", nsName, "ip", "neigh", "show", "dev", nameB, pingTarget).CombinedOutput()
-		t.Logf("post-warmup: A=%s ifindex=%d MAC=%s, B's ARP: %s", nameA, aIdx, aMac, strings.TrimSpace(string(arpOut)))
-	}
 
 	if cfg.startIPMonitor {
 		// Start ip monitor to capture link state events for
@@ -718,54 +714,48 @@ func NewTestVethPair(t *testing.T, opts ...VethOption) TestVethPair {
 	}
 }
 
-// pingMode selects ping behaviour for the private ping helper.
-// The three Ping* public methods each pick one mode; the modes
-// aren't combinatorial flags, they're discrete choices, so an
-// enum reads better than a pair of bools at the helper's call
-// sites.
-type pingMode int
-
-const (
-	// pingDefensive re-verifies connectivity before the burst
-	// (one extra pre-burst ping) and fails on any reply loss.
-	// Default for non-exact-equality tests under heavy parallel
-	// load -- the re-verify re-warms ARP that other tests'
-	// cleanup may have evicted.
-	pingDefensive pingMode = iota
-
-	// pingExactCount skips the re-verify so the burst is
-	// exactly N ICMP echo requests on A's ingress, and fails on
-	// any reply loss. For exact-equality counter assertions.
-	pingExactCount
-
-	// pingExpectDrop skips the re-verify and tolerates 100%
-	// reply loss. For chain-stops tests where an attached BPF
-	// program drops packets at A's ingress (e.g. a multi-prog
-	// XDP chain whose middle program returns XDP_DROP).
-	pingExpectDrop
-)
+// addLinkRoute adds a link-scoped route to dst on link in the root
+// namespace. The add is exclusive: when another device already routes
+// dst, the error names that device. The address pool is per process,
+// so that device is a veth left by an interrupted run or one that
+// belongs to another e2e process.
+func addLinkRoute(link netlink.Link, dst *net.IPNet) error {
+	err := netlink.RouteAdd(&netlink.Route{
+		LinkIndex: link.Attrs().Index,
+		Dst:       dst,
+		Scope:     netlink.SCOPE_LINK,
+	})
+	if !errors.Is(err, syscall.EEXIST) {
+		return err
+	}
+	routes, listErr := netlink.RouteListFiltered(netlink.FAMILY_V4, &netlink.Route{Dst: dst}, netlink.RT_FILTER_DST)
+	if listErr != nil || len(routes) == 0 {
+		return err
+	}
+	holder, linkErr := netlink.LinkByIndex(routes[0].LinkIndex)
+	if linkErr != nil {
+		return fmt.Errorf("%w: held by ifindex %d", err, routes[0].LinkIndex)
+	}
+	return fmt.Errorf("%w: held by %s (ifindex %d)", err, holder.Attrs().Name, routes[0].LinkIndex)
+}
 
 // Ping sends count ICMP echo requests from the veth pair's B
 // interface (inside the test namespace) to A's IP address. This
 // generates real ingress traffic on A, triggering any attached
-// TC programs. Does a defensive re-verify before the burst,
-// which adds one extra echo request to A's ingress -- non-exact
-// tests use this form; tests that assert exact counts should use
-// PingExact.
+// TC programs.
 func (v TestVethPair) Ping(t *testing.T, count int) {
 	t.Helper()
-	v.ping(t, count, pingDefensive)
+	v.ping(t, count, false)
 }
 
-// PingExact is Ping without the pre-burst re-verify. Use for
-// exact-equality counter assertions, where the extra ping
-// inflates the count by one. Relies on the initial
-// waitConnectivity at veth creation having warmed ARP; do not
-// call across long pauses where concurrent cleanup elsewhere
-// could disrupt link state.
+// PingExact is Ping for exact-equality counter assertions. The
+// neighbour entries are permanent, so no ARP traffic reaches the
+// counted interfaces during the burst. Do not call across long
+// pauses where concurrent cleanup elsewhere could disrupt link
+// state.
 func (v TestVethPair) PingExact(t *testing.T, count int) {
 	t.Helper()
-	v.ping(t, count, pingExactCount)
+	v.ping(t, count, false)
 }
 
 // PingExpectDrop fires count ICMP echo requests but tolerates
@@ -777,14 +767,15 @@ func (v TestVethPair) PingExact(t *testing.T, count int) {
 // though the kernel ICMP responder never gets them.
 func (v TestVethPair) PingExpectDrop(t *testing.T, count int) {
 	t.Helper()
-	v.ping(t, count, pingExpectDrop)
+	v.ping(t, count, true)
 }
 
-func (v TestVethPair) ping(t *testing.T, count int, mode pingMode) {
-	t.Helper()
+// errPingBudget is the cause recorded when the ping command runs out
+// of its own time budget.
+var errPingBudget = errors.New("ping command exceeded its 30s budget")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+func (v TestVethPair) ping(t *testing.T, count int, tolerateLoss bool) {
+	t.Helper()
 
 	// Pre-ping MAC/ifindex check for debugging.
 	linkA, err := netlink.LinkByName(v.A.Name)
@@ -797,19 +788,14 @@ func (v TestVethPair) ping(t *testing.T, count int, mode pingMode) {
 		t.Errorf("IFINDEX CHANGED: was %d at creation, now %d -- interface was recreated!", v.A.Ifindex, linkA.Attrs().Index)
 	}
 
-	if mode == pingDefensive {
-		// Re-verify connectivity before the test burst. Under
-		// heavy parallel load, concurrent veth cleanup from
-		// other tests can disrupt link state. This re-
-		// establishes ARP entries.
-		waitConnectivity(t, v.Netns, v.PingTarget, 30*time.Second)
-	}
+	ctx, cancel := context.WithTimeoutCause(context.Background(), 30*time.Second, errPingBudget)
+	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "ip", "netns", "exec", v.Netns, "ping", "-c", strconv.Itoa(count), "-i", "0.1", "-W", "1", v.PingTarget)
 	out, err := cmd.CombinedOutput()
-	if err != nil && mode != pingExpectDrop {
+	if err != nil && !tolerateLoss {
 		v.dumpNetworkState(t, "ping-failure")
-		t.Fatalf("ping failed: %v\n%s", err, out)
+		t.Fatalf("ping failed: %v (cause: %v)\n%s", err, context.Cause(ctx), out)
 	}
 }
 
@@ -875,27 +861,6 @@ func waitLinkOperUp(t *testing.T, h *netlink.Handle, name string, timeout time.D
 			t.Fatalf("interface %s did not reach OperUp within %v (current state: %s)", name, timeout, state)
 		}
 		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-// waitConnectivity sends single pings with retries until one
-// succeeds, proving the veth path is ready for traffic.
-func waitConnectivity(t *testing.T, nsName, target string, timeout time.Duration) {
-	t.Helper()
-	deadline := time.Now().Add(timeout)
-	for {
-		ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
-		cmd := exec.CommandContext(ctx, "ip", "netns", "exec", nsName,
-			"ping", "-c", "1", "-W", "1", target)
-		err := cmd.Run()
-		cancel()
-		if err == nil {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("veth pair connectivity not established within %v", timeout)
-		}
-		time.Sleep(50 * time.Millisecond)
 	}
 }
 

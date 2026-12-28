@@ -3,11 +3,13 @@ package driver
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
 	"golang.org/x/sys/unix"
@@ -216,10 +218,10 @@ func (d *Driver) NodePublishVolume(ctx context.Context, req *csi.NodePublishVolu
 			return
 		}
 		d.logger.Warn("NodePublishVolume failed; rolling back partial mount", "volumeID", volumeID, "targetPath", targetPath, "podBpffs", podBpffs)
-		if err := unmountIfMounted(targetPath); err != nil {
+		if err := unmountIfMounted(d.logger, targetPath); err != nil {
 			d.logger.Warn("rollback: unmount target", "path", targetPath, "error", err)
 		}
-		if err := cleanupMount(podBpffs); err != nil {
+		if err := cleanupMount(d.logger, podBpffs); err != nil {
 			d.logger.Warn("rollback: clean per-pod bpffs", "path", podBpffs, "error", err)
 		}
 	}()
@@ -231,7 +233,7 @@ func (d *Driver) NodePublishVolume(ctx context.Context, req *csi.NodePublishVolu
 	if _, stale, err := fsruntime.MountpointFsType(fsruntime.DefaultMountInfoPath, podBpffs); err != nil {
 		return nil, status.Errorf(codes.Internal, "check per-pod mount state: %v", err)
 	} else if stale {
-		if err := cleanupMount(podBpffs); err != nil {
+		if err := cleanupMount(d.logger, podBpffs); err != nil {
 			return nil, status.Errorf(codes.Internal, "clean stale per-pod bpffs %q: %v", podBpffs, err)
 		}
 	}
@@ -492,23 +494,43 @@ func mountBpffs(path string) error {
 	return nil
 }
 
+// unmountBusyWindow bounds how long unmountIfMounted retries EBUSY.
+// Unmount returns EBUSY while the mount is still referenced, for
+// example by an open file, so the error is transient when that
+// reference is about to be released.
+const unmountBusyWindow = 100 * time.Millisecond
+
 // unmountIfMounted unmounts path, tolerating a path that is not a
-// mountpoint or does not exist.
-func unmountIfMounted(path string) error {
-	if err := unix.Unmount(path, 0); err != nil {
+// mountpoint or does not exist. EBUSY is retried for up to
+// unmountBusyWindow, and each retry is logged.
+func unmountIfMounted(logger *slog.Logger, path string) error {
+	deadline := time.Now().Add(unmountBusyWindow)
+	for attempt := 1; ; attempt++ {
+		err := unix.Unmount(path, 0)
+		if err == nil {
+			if attempt > 1 {
+				logger.Info("unmount succeeded after EBUSY retries", "path", path, "attempts", attempt)
+			}
+			return nil
+		}
 		if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ENOENT) {
 			return nil
 		}
-		return err
+		if !errors.Is(err, unix.EBUSY) || time.Now().After(deadline) {
+			return err
+		}
+		if attempt == 1 {
+			logger.Info("unmount busy, retrying", "path", path)
+		}
+		time.Sleep(time.Millisecond)
 	}
-	return nil
 }
 
 // cleanupMount unmounts path and removes its directory, tolerating a path
 // that is not mounted or does not exist. It mirrors the behaviour of
 // k8s.io/mount-utils CleanupMountPoint without taking the dependency.
-func cleanupMount(path string) error {
-	if err := unmountIfMounted(path); err != nil {
+func cleanupMount(logger *slog.Logger, path string) error {
+	if err := unmountIfMounted(logger, path); err != nil {
 		return err
 	}
 	return os.RemoveAll(path)
@@ -537,13 +559,13 @@ func (d *Driver) NodeUnpublishVolume(ctx context.Context, req *csi.NodeUnpublish
 
 	// Unmount the bind-mount and remove the target directory. Both are
 	// idempotent, so a repeated unpublish still returns OK.
-	if err := cleanupMount(targetPath); err != nil {
+	if err := cleanupMount(d.logger, targetPath); err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to clean target path %q: %v", targetPath, err)
 	}
 
 	// Tear down the per-pod bpffs (best-effort).
 	podBpffs := filepath.Join(d.csiFsRoot, volumeID)
-	if err := cleanupMount(podBpffs); err != nil {
+	if err := cleanupMount(d.logger, podBpffs); err != nil {
 		d.logger.Warn("failed to clean per-pod bpffs", "path", podBpffs, "error", err)
 	}
 
