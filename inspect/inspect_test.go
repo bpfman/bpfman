@@ -100,7 +100,7 @@ func (k *fakeKernelSource) GetLinkByID(ctx context.Context, id kernel.LinkID) (k
 // Returns the BPFFS and a struct with convenient path accessors.
 func testBPFFS(t *testing.T) fs.BPFFS {
 	t.Helper()
-	layout, err := fs.New(t.TempDir())
+	layout, err := fs.New(t.TempDir(), t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create layout: %v", err)
 	}

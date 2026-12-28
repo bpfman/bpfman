@@ -27,7 +27,7 @@ func (m *mockMounter) EnsureMounted(mountPoint string) error {
 func TestEnsure_CreatesDirectories(t *testing.T) {
 	t.Parallel()
 
-	root, err := fs.New(filepath.Join(t.TempDir(), "bpfman"))
+	root, err := fs.New(filepath.Join(t.TempDir(), "bpfman"), filepath.Join(t.TempDir(), "bpffs"))
 	require.NoError(t, err)
 
 	mounter := &mockMounter{}
@@ -46,7 +46,7 @@ func TestEnsure_CreatesDirectories(t *testing.T) {
 func TestEnsure_CallsMounter(t *testing.T) {
 	t.Parallel()
 
-	root, err := fs.New(filepath.Join(t.TempDir(), "bpfman"))
+	root, err := fs.New(filepath.Join(t.TempDir(), "bpfman"), filepath.Join(t.TempDir(), "bpffs"))
 	require.NoError(t, err)
 
 	mounter := &mockMounter{}
@@ -60,7 +60,7 @@ func TestEnsure_CallsMounter(t *testing.T) {
 func TestEnsure_MounterError(t *testing.T) {
 	t.Parallel()
 
-	root, err := fs.New(filepath.Join(t.TempDir(), "bpfman"))
+	root, err := fs.New(filepath.Join(t.TempDir(), "bpfman"), filepath.Join(t.TempDir(), "bpffs"))
 	require.NoError(t, err)
 
 	expectedErr := errors.New("mount failed")
@@ -75,7 +75,7 @@ func TestEnsure_DirectoryCreationError(t *testing.T) {
 
 	// Create a file where a directory should be created
 	tmpDir := t.TempDir()
-	root, err := fs.New(filepath.Join(tmpDir, "bpfman"))
+	root, err := fs.New(filepath.Join(tmpDir, "bpfman"), filepath.Join(tmpDir, "bpfman", "fs"))
 	require.NoError(t, err)
 
 	// Create a file at the base path to block directory creation
@@ -118,4 +118,38 @@ func TestNoOpMounter_Idempotent(t *testing.T) {
 	// Second call succeeds (idempotent)
 	err = mounter.EnsureMounted(mountPoint)
 	require.NoError(t, err)
+}
+
+func TestHostMounter_RejectsDirectoryNotOnBPFFS(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join(t.TempDir(), "host-bpf", "bpfman")
+	err := runtime.HostMounter{}.EnsureMounted(dir)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), dir)
+	assert.Contains(t, err.Error(), "not on a bpffs")
+}
+
+func TestHostMounter_CreatesPinDirectoryWithoutMounting(t *testing.T) {
+	t.Parallel()
+
+	const hostBPFFS = "/sys/fs/bpf"
+	dir, err := os.MkdirTemp(hostBPFFS, "bpfman-test-")
+	if err != nil {
+		t.Skipf("needs a writable bpffs at %s: %v", hostBPFFS, err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	pinDir := filepath.Join(dir, "bpfman")
+	require.NoError(t, runtime.HostMounter{}.EnsureMounted(pinDir))
+
+	info, err := os.Stat(pinDir)
+	require.NoError(t, err)
+	assert.True(t, info.IsDir(), "pin directory should be created")
+
+	// The host bpffs is mounted by the platform. A second mount here would
+	// hide the pins behind a mount that disappears with the container.
+	mounted, err := runtime.IsBpffsMounted(runtime.DefaultMountInfoPath, pinDir)
+	require.NoError(t, err)
+	assert.False(t, mounted, "host bpffs must not be mounted by bpfman")
 }

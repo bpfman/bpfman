@@ -3,6 +3,7 @@ package residue
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/bpfman/bpfman/fs"
 	"github.com/bpfman/bpfman/fs/runtime"
@@ -10,7 +11,9 @@ import (
 
 // ScanWipe returns a Plan that returns bpfman's runtime directory
 // to a fresh-box state: unmount the bpffs at the runtime root if
-// present, then remove the runtime root wholesale. The next
+// present, then remove the runtime root wholesale. A bpffs root
+// outside the runtime root is a directory on a bpffs bpfman did not
+// mount: it is removed and nothing is unmounted. The next
 // `bpfman` invocation recreates the lock file, the runtime
 // subdirectories, and re-mounts bpffs from scratch -- which is
 // exactly the first-touch path the lock-on-startup code now
@@ -23,14 +26,20 @@ import (
 func ScanWipe(layout fs.Layout) (Plan, error) {
 	var plan Plan
 
+	base := layout.Base()
 	bpffsRoot := layout.BPFFS().MountPoint()
-	if mounted, err := runtime.IsBpffsMounted(runtime.DefaultMountInfoPath, bpffsRoot); err != nil {
+	if !strings.HasPrefix(bpffsRoot, base+string(os.PathSeparator)) {
+		if _, err := os.Stat(bpffsRoot); err == nil {
+			plan = append(plan, RemoveTree{Path: bpffsRoot})
+		} else if !os.IsNotExist(err) {
+			return nil, fmt.Errorf("stat %s: %w", bpffsRoot, err)
+		}
+	} else if mounted, err := runtime.IsBpffsMounted(runtime.DefaultMountInfoPath, bpffsRoot); err != nil {
 		return nil, fmt.Errorf("check bpffs mount %s: %w", bpffsRoot, err)
 	} else if mounted {
 		plan = append(plan, UnmountBPFFS{Path: bpffsRoot})
 	}
 
-	base := layout.Base()
 	if _, err := os.Stat(base); err == nil {
 		plan = append(plan, RemoveTree{Path: base})
 	} else if !os.IsNotExist(err) {

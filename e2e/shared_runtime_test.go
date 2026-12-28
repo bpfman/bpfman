@@ -115,7 +115,7 @@ func buildSuiteRuntime() (*suiteRuntime, error) {
 		return nil, fmt.Errorf("create suite root %s: %w", baseDir, err)
 	}
 
-	layout, err := fs.New(baseDir)
+	layout, err := fs.New(baseDir, filepath.Join(baseDir, "fs"))
 	if err != nil {
 		return nil, fmt.Errorf("invalid suite layout: %w", err)
 	}

@@ -78,13 +78,16 @@ var (
 	testdataDir string
 
 	// daemonPID is the spawned `bpfman serve` process, and
-	// daemonRuntimeDir its --runtime-dir. The detach-contract
+	// daemonBPFFSRoot its --bpffs-root. The detach-contract
 	// tests read the daemon's /proc/<pid>/fd table and its bpffs
 	// pin layout directly: the daemon outliving every RPC is what
 	// makes reference-lifetime properties observable at all.
-	daemonPID        int
-	daemonRuntimeDir string
+	daemonPID       int
+	daemonBPFFSRoot string
 )
+
+// hostBPFFS is where the host mounts its bpffs.
+const hostBPFFS = "/sys/fs/bpf"
 
 func TestMain(m *testing.M) {
 	cleanup, err := bootstrap()
@@ -135,7 +138,19 @@ func bootstrap() (func(), error) {
 		return nil, fmt.Errorf("tmp root: %w", err)
 	}
 
-	cleanupRoot := func() { _ = os.RemoveAll(tmpRoot) }
+	// The daemon pins under a directory of its own on the host
+	// bpffs, so a run does not share pins with a system bpfman or
+	// with another run.
+	bpffsRoot, err := os.MkdirTemp(hostBPFFS, "bpfman-grpc-")
+	if err != nil {
+		_ = os.RemoveAll(tmpRoot)
+		return nil, fmt.Errorf("bpffs root under %s: %w", hostBPFFS, err)
+	}
+
+	cleanupRoot := func() {
+		_ = os.RemoveAll(bpffsRoot)
+		_ = os.RemoveAll(tmpRoot)
+	}
 
 	// The daemon opens .bpf.o files straight off the on-disk
 	// testdata tree; e2e.BytecodeDir resolves where that tree
@@ -172,6 +187,7 @@ func bootstrap() (func(), error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	serverCmd := exec.CommandContext(ctx, binary, "serve",
 		"--runtime-dir", runtimeDir,
+		"--bpffs-root", bpffsRoot,
 		"--image-cache-dir", cacheDir,
 		"--socket-path", socketPath,
 	)
@@ -196,7 +212,7 @@ func bootstrap() (func(), error) {
 		return nil, fmt.Errorf("start daemon: %w", err)
 	}
 	daemonPID = serverCmd.Process.Pid
-	daemonRuntimeDir = runtimeDir
+	daemonBPFFSRoot = bpffsRoot
 
 	cleanupDaemon := func() {
 		_ = syscall.Kill(serverCmd.Process.Pid, syscall.SIGTERM)

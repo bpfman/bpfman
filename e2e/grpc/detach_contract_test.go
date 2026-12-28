@@ -83,9 +83,9 @@ func loadAndAttachKprobe(ctx context.Context, t *testing.T) (progID, linkID uint
 }
 
 // linkPinPath returns the daemon's bpffs pin for a bpfman link ID:
-// {runtime}/fs/links/{id}.
+// {bpffs root}/links/{id}.
 func linkPinPath(linkID uint32) string {
-	return filepath.Join(daemonRuntimeDir, "fs", "links", strconv.FormatUint(uint64(linkID), 10))
+	return filepath.Join(daemonBPFFSRoot, "links", strconv.FormatUint(uint64(linkID), 10))
 }
 
 // kernelLinkIDFromPin opens the pin, reads the kernel link ID, and
