@@ -297,7 +297,7 @@ dependencies = [
  "object 0.40.0",
  "once_cell",
  "scopeguard",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -309,7 +309,7 @@ dependencies = [
  "bytes",
  "log",
  "object 0.40.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -507,7 +507,7 @@ dependencies = [
  "systemd-journal-logger",
  "tar",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-stream",
  "toml 1.2.3+spec-1.1.0",
@@ -550,7 +550,7 @@ dependencies = [
  "systemd-journal-logger",
  "tar",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-stream",
  "toml 1.2.3+spec-1.1.0",
@@ -621,7 +621,7 @@ dependencies = [
  "cached_proc_macro_types",
  "hashbrown 0.17.1",
  "parking_lot 0.12.5",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "web-time",
 ]
 
@@ -708,7 +708,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "99c6f1c3eb197d17dde4f1a1170fbe7ce3e5f23f1166ae480875a9f4a9c11c40"
 dependencies = [
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "toml 0.8.23",
 ]
 
@@ -733,7 +733,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -2528,9 +2528,9 @@ dependencies = [
 
 [[package]]
 name = "inventory"
-version = "0.3.27"
+version = "0.3.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e1441be27a32db5bbd5cc938e6f105fb6b3b89a00b89640c85faed43d1287fe"
+checksum = "788ca6fc4011e5807409aa60950a718845b4e834e6d6aa65163a23a576bc6a41"
 dependencies = [
  "rustversion",
 ]
@@ -2771,7 +2771,7 @@ dependencies = [
  "once_cell",
  "serde",
  "sha2 0.10.9",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "uuid",
 ]
 
@@ -3180,7 +3180,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "tokio",
  "tracing",
  "unicase",
@@ -3206,7 +3206,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "tokio",
  "tracing",
  "unicase",
@@ -3226,7 +3226,7 @@ dependencies = [
  "serde_json",
  "strum",
  "strum_macros",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -3243,7 +3243,7 @@ dependencies = [
  "serde_json",
  "strum",
  "strum_macros",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -3363,7 +3363,7 @@ dependencies = [
  "opentelemetry-proto",
  "opentelemetry_sdk",
  "prost 0.14.6",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "tokio",
  "tonic 0.14.6",
  "tonic-types",
@@ -3399,7 +3399,7 @@ dependencies = [
  "futures-util",
  "opentelemetry",
  "portable-atomic",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-stream",
 ]
@@ -4365,7 +4365,7 @@ dependencies = [
  "cargo-manifest",
  "cargo_metadata",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "tracing",
 ]
 
@@ -4434,7 +4434,7 @@ version = "0.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2d5715001c3f29532641421aaddb1302cbcbfd7507ed5f3a5dd0ddb5b808a7e0"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -4868,7 +4868,7 @@ dependencies = [
  "sha2 0.11.3",
  "signature 3.0.0",
  "sigstore_protobuf_specs",
- "thiserror 2.0.21",
+ "thiserror 2.0.26",
  "tls_codec",
  "tokio",
  "tokio-util",
@@ -5201,11 +5201,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "eed097e7ea265c0cc610729d5a2542355ca5767d9611d32047dd348bb81eb622"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.26",
 ]
 
 [[package]]
@@ -5221,9 +5221,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "9123361536d497a5b4cf8fec9ff0206aeeb0279cf109811f238a64a956fa8e16"
 dependencies = [
  "proc-macro2",
  "quote",
